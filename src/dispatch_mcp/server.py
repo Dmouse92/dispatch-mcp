@@ -107,7 +107,7 @@ def _call_omniroute(route: str, payload: dict[str, Any]) -> dict[str, Any]:
         ) from e
 
 
-def _make_dispatch(tier: str) -> Callable[[], Callable[[str], dict[str, Any]]]:
+def _make_dispatch(tier: str) -> Callable[[str], dict[str, Any]]:
     @mcp.tool(name=f"dispatch_{tier}")
     def dispatch(message: str) -> dict[str, Any]:
         if len(message.encode()) > MAX_MESSAGE_LENGTH:
