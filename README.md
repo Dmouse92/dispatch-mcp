@@ -1,3 +1,14 @@
+## Work State
+
+| Field | Value |
+|---|---|
+| Last commit | 2026-06-08 16:14:41 -0700 |
+| Open issues | 0 |
+| Open PRs | 3 |
+| Focus | omniroute-dispatch |
+
+Progress: ████████░░ 80%
+
 # dispatch-mcp
 
 MCP server for tier-based dispatch delegation via OmniRoute.
