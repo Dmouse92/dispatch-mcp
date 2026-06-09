@@ -1,1 +1,1 @@
-"""Adapter layer for dispatch-mcp."""
+"""Adapter implementations for dispatch_mcp."""
