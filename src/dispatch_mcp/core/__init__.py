@@ -1,1 +1,1 @@
-"""Core package for shared dispatch types."""
+"""Core ports and types for dispatch-mcp."""

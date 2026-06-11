@@ -1,32 +1,24 @@
-"""Port interfaces for the hexagonal architecture core layer.
-
-These protocols define the boundary contracts that infrastructure adapters
-must implement for worker dispatch and request routing behavior.
-"""
-
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
+from dispatch_mcp.core.types import JobResult
 
-class Worker(Protocol):
-    """Worker-side contract for dispatch lifecycle operations."""
-
-    async def dispatch(self, job: dict[str, object]) -> dict[str, object]:
-        """Dispatch a job payload and return the worker response."""
-
-    async def cancel(self, job_id: str) -> bool:
-        """Cancel a previously submitted job by identifier."""
-
-    def health(self) -> dict[str, object]:
-        """Return health details for the worker implementation."""
+Worker = Callable[[str], Awaitable[JobResult]]
 
 
 class Router(Protocol):
-    """Router-side contract for profile-based request dispatch."""
+    """Port for dispatch and health transport."""
 
-    async def route(self, request: dict[str, object]) -> dict[str, object]:
-        """Route a request payload and return the routing result."""
+    def worker(self, tier: str) -> Worker:
+        """Return a worker bound to a dispatch tier."""
 
-    def get_backend(self, profile: str) -> str | None:
-        """Resolve the backend name for a profile, if configured."""
+    async def dispatch(self, tier: str, message: str) -> JobResult:
+        """Dispatch a message to a named tier."""
+
+    async def health(self) -> JobResult:
+        """Fetch backend health."""
+
+    async def close(self) -> None:
+        """Release transport resources."""

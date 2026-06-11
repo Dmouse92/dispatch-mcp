@@ -1,98 +1,104 @@
-"""Secondary adapter for the OmniRoute HTTP API.
-
-This module provides the outbound HTTP implementation of the worker port for
-dispatching jobs into OmniRoute from the dispatch-mcp service.
-"""
-
 from __future__ import annotations
 
+import json
 import logging
-from typing import Any, Protocol
+import os
+from urllib.parse import urlparse
 
 import httpx
 
-logger = logging.getLogger(__name__)
+from dispatch_mcp.core.port import Worker
+from dispatch_mcp.core.types import JobResult
+
+MAX_RESPONSE_LENGTH = 1024 * 1024
+_ALLOWED_RESPONSE_KEYS = frozenset({"ok", "tier", "message", "status", "error"})
 
 
-class Worker(Protocol):
-    """Protocol for worker adapters that dispatch and cancel jobs."""
+class OmniHttpAdapter:
+    """HTTP adapter for the OmniRoute backend."""
 
-    async def dispatch(self, job: dict[str, Any]) -> dict[str, Any]:
-        """Dispatch a job to a backing worker implementation."""
+    def __init__(self, logger: logging.Logger) -> None:
+        self._logger = logger
+        self._client = httpx.AsyncClient(
+            timeout=10,
+            follow_redirects=False,
+            limits=httpx.Limits(keepalive_expiry=60),
+        )
 
-    async def cancel(self, job_id: str) -> bool:
-        """Cancel a running job by identifier."""
+    @property
+    def client(self) -> httpx.AsyncClient:
+        return self._client
 
-    def health(self) -> dict[str, Any]:
-        """Return health information for the backing worker."""
+    def worker(self, tier: str) -> Worker:
+        async def dispatch_worker(message: str) -> JobResult:
+            return await self.dispatch(tier=tier, message=message)
 
+        return dispatch_worker
 
-class OmniHttpAdapter(Worker):
-    """HTTP adapter for OmniRoute-backed worker operations."""
+    async def dispatch(self, tier: str, message: str) -> JobResult:
+        body = await self._post("dispatch", {"tier": tier, "message": message})
+        return JobResult(**body)
 
-    def __init__(self, base_url: str, timeout: float = 30.0) -> None:
-        self._base_url = base_url.rstrip("/")
-        self._timeout = timeout
-        self._client = httpx.AsyncClient(base_url=self._base_url, timeout=timeout)
+    async def health(self) -> JobResult:
+        body = await self._post("health", {})
+        return JobResult(**body)
 
-    async def dispatch(self, job: dict[str, Any]) -> dict[str, Any]:
-        """Submit a job to OmniRoute's chat completions endpoint."""
-        try:
-            response = await self._client.post("/v1/chat/completions", json=job)
-            response.raise_for_status()
-            payload = response.json()
-        except httpx.HTTPStatusError:
-            logger.exception("OmniRoute dispatch returned HTTP error")
-            raise
-        except httpx.RequestError:
-            logger.exception("OmniRoute dispatch request failed")
-            raise
-        except ValueError:
-            logger.exception("OmniRoute dispatch returned invalid JSON")
-            raise
-
-        if not isinstance(payload, dict):
-            logger.error("OmniRoute dispatch response was not an object")
-            raise TypeError("OmniRoute dispatch response must be a JSON object")
-        return payload
-
-    async def cancel(self, job_id: str) -> bool:
-        """Cancel a previously submitted OmniRoute job."""
-        try:
-            response = await self._client.post(f"/v1/jobs/{job_id}/cancel")
-        except httpx.RequestError:
-            logger.exception("OmniRoute cancel request failed for job_id=%s", job_id)
-            return False
-
-        if response.status_code == httpx.codes.OK:
-            return True
-
-        try:
-            response.raise_for_status()
-        except httpx.HTTPStatusError:
-            logger.exception("OmniRoute cancel returned HTTP error for job_id=%s", job_id)
-            return False
-        return False
-
-    def health(self) -> dict[str, Any]:
-        """Read OmniRoute health information from the HTTP health endpoint."""
-        try:
-            with httpx.Client(base_url=self._base_url, timeout=self._timeout) as client:
-                response = client.get("/health")
-                response.raise_for_status()
-                payload = response.json()
-        except httpx.HTTPStatusError:
-            logger.exception("OmniRoute health check returned HTTP error")
-            return {"status": {"ok": False}}
-        except httpx.RequestError:
-            logger.exception("OmniRoute health request failed")
-            return {"status": {"ok": False}}
-        except ValueError:
-            logger.exception("OmniRoute health returned invalid JSON")
-            return {"status": {"ok": False}}
-
-        return {"status": payload}
-
-    async def aclose(self) -> None:
-        """Close the underlying async HTTP client."""
+    async def close(self) -> None:
         await self._client.aclose()
+
+    async def _post(self, route: str, payload: dict[str, str]) -> dict[str, str | bool | None]:
+        base = os.environ.get("OMNIROUTE_URL")
+        if not base:
+            raise ValueError(
+                "OMNIROUTE_URL environment variable is not set. "
+                "Set it to the base URL of the dispatch backend before starting the server."
+            )
+        parsed = urlparse(base)
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError(
+                f"OMNIROUTE_URL must use http or https scheme, got: {parsed.scheme!r}"
+            )
+        try:
+            response = await self._client.post(
+                f"{base.rstrip('/')}/{route.lstrip('/')}",
+                json=payload,
+            )
+            response.raise_for_status()
+            body_size = len(response.content)
+            if body_size > MAX_RESPONSE_LENGTH:
+                raise RuntimeError(
+                    f"OmniRoute response body ({body_size} bytes) exceeds "
+                    f"maximum allowed size ({MAX_RESPONSE_LENGTH} bytes) for route '{route}'"
+                )
+            return self._sanitize_response(response.json())
+        except httpx.TimeoutException as exc:
+            self._logger.error("OmniRoute timeout for route %s: %s", route, exc)
+            raise
+        except httpx.HTTPStatusError as exc:
+            self._logger.error(
+                "OmniRoute HTTP error %s for route %s: %s",
+                exc.response.status_code,
+                route,
+                exc,
+            )
+            raise
+        except httpx.RequestError as exc:
+            self._logger.error("OmniRoute request error for route %s: %s", route, exc)
+            raise
+        except json.JSONDecodeError as exc:
+            self._logger.error(
+                "OmniRoute returned non-JSON response for route %s: %s",
+                route,
+                exc,
+            )
+            raise RuntimeError(
+                f"OmniRoute returned an invalid response for route '{route}'"
+            ) from exc
+
+    @staticmethod
+    def _sanitize_response(response: dict[str, object]) -> dict[str, str | bool | None]:
+        return {
+            key: value
+            for key, value in response.items()
+            if key in _ALLOWED_RESPONSE_KEYS and isinstance(value, (str, bool, type(None)))
+        }
