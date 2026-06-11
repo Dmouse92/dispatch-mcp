@@ -69,9 +69,7 @@ def _call_omniroute(route: str, payload: dict[str, Any]) -> dict[str, Any]:
         )
     parsed = urlparse(base)
     if parsed.scheme not in ("http", "https"):
-        raise ValueError(
-            f"OMNIROUTE_URL must use http or https scheme, got: {parsed.scheme!r}"
-        )
+        raise ValueError(f"OMNIROUTE_URL must use http or https scheme, got: {parsed.scheme!r}")
     try:
         response = _client.post(f"{base.rstrip('/')}/{route.lstrip('/')}", json=payload)
         response.raise_for_status()
@@ -102,18 +100,14 @@ def _call_omniroute(route: str, payload: dict[str, Any]) -> dict[str, Any]:
             route,
             e,
         )
-        raise RuntimeError(
-            f"OmniRoute returned an invalid response for route '{route}'"
-        ) from e
+        raise RuntimeError(f"OmniRoute returned an invalid response for route '{route}'") from e
 
 
 def _make_dispatch(tier: str) -> Callable[[str], dict[str, Any]]:
     @mcp.tool(name=f"dispatch_{tier}")
     def dispatch(message: str) -> dict[str, Any]:
         if len(message.encode()) > MAX_MESSAGE_LENGTH:
-            raise ValueError(
-                f"message exceeds maximum length of {MAX_MESSAGE_LENGTH} bytes"
-            )
+            raise ValueError(f"message exceeds maximum length of {MAX_MESSAGE_LENGTH} bytes")
         return _call_omniroute("dispatch", {"tier": tier, "message": message})
 
     return dispatch
@@ -134,13 +128,9 @@ dispatch_gemini = _make_dispatch("gemini")
 @mcp.tool()
 def dispatch_custom(tier: str, message: str) -> dict[str, Any]:
     if tier not in VALID_TIERS:
-        raise ValueError(
-            f"Invalid tier '{tier}'. Must be one of: {', '.join(sorted(VALID_TIERS))}"
-        )
+        raise ValueError(f"Invalid tier '{tier}'. Must be one of: {', '.join(sorted(VALID_TIERS))}")
     if len(message.encode()) > MAX_MESSAGE_LENGTH:
-        raise ValueError(
-            f"message exceeds maximum length of {MAX_MESSAGE_LENGTH} bytes"
-        )
+        raise ValueError(f"message exceeds maximum length of {MAX_MESSAGE_LENGTH} bytes")
     return _call_omniroute("dispatch", {"tier": tier, "message": message})
 
 
@@ -161,7 +151,7 @@ def main() -> None:
     the event loop (mcp.run) controls its own lifecycle and does not
     guarantee immediate interruption on signal receipt."""
 
-    def _handle_signal(signum: int, frame: object) -> None:
+    def _handle_signal(signum: int, _frame: object) -> None:
         sig_name = signal.Signals(signum).name
         logger.warning("Received %s, closing OmniRoute client", sig_name)
         _client.close()

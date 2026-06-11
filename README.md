@@ -55,11 +55,52 @@ Each accepts a single `message: str` argument and dispatches it to the configure
 - `OMNIROUTE_URL` must use `http://` or `https://` scheme. Other schemes (e.g. `file://`, `javascript:`) are rejected at startup with a `ValueError`.
 - HTTP redirects are **not followed** — only direct requests to `OMNIROUTE_URL` are made.
 
+## Build
+
+Install the package in editable mode with the `dev` extras (pulls in
+`pytest`, `pytest-cov`):
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+The runtime dependencies are `fastmcp>=3.2.4` and `httpx>=0.27.0`.
+Requires Python 3.13+.
+
+## Test
+
+```bash
+# Run the full test suite with coverage (uses pyproject.toml addopts)
+pytest
+
+# Or with an explicit report
+pytest --cov-report=term-missing
+```
+
+The default `addopts` (see `[tool.pytest.ini_options]`) enables branch
+coverage, missing-line reporting, and fails the run if coverage drops
+below 80%.
+
+### Lint & type check
+
+```bash
+# Format
+ruff format .
+
+# Lint
+ruff check .
+
+# Strict type check
+mypy src/ --strict
+```
+
+The same checks run in CI (see `.github/workflows/ci.yml`).
+
 ## Run
 
 ```bash
 # Set the backend URL
-export OMNIROUTE_URL=http://localhost:8080
+export OMNIROUTE_URL=http://localhost:20128
 
 # Via entry point
 dispatch-mcp
