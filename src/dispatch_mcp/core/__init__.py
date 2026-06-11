@@ -1,1 +1,1 @@
-"""Core layer for dispatch-mcp."""
+"""Core ports for dispatch_mcp."""
