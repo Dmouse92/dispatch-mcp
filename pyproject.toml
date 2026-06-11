@@ -22,11 +22,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "import-linter>=2.0,<3.0",
   "pytest-cov>=4.0,<5.0",
 ]
 
 [project.scripts]
 dispatch-mcp = "dispatch_mcp.server:main"
+lint-imports = "dispatch_mcp.lint_imports:main"
 
 [tool.ruff]
 line-length = 100

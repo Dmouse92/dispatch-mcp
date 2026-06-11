@@ -1,0 +1,27 @@
+[importlinter]
+root_package = dispatch_mcp
+
+[contract:core]
+name = Core must not depend on adapters or server
+type = forbidden
+source_modules =
+    dispatch_mcp.core
+forbidden_modules =
+    dispatch_mcp.adapters
+    dispatch_mcp.server
+
+[contract:adapters]
+name = Adapters must not depend on server
+type = forbidden
+source_modules =
+    dispatch_mcp.adapters
+forbidden_modules =
+    dispatch_mcp.server
+
+[contract:server]
+name = Server composes core and adapters
+type = layers
+layers =
+    dispatch_mcp.server
+    dispatch_mcp.adapters
+    dispatch_mcp.core
