@@ -18,6 +18,7 @@ classifiers = [
 dependencies = [
   "fastmcp>=3.2.4,<4.0.0",
   "httpx>=0.27.0,<0.29.0",
+  "phenotype-py-utils @ git+https://github.com/KooshaPari/phenotype-py-utils.git@v0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -84,3 +85,6 @@ source = ["src/dispatch_mcp"]
 fail_under = 80
 show_missing = true
 skip_covered = false
+
+[tool.hatch.metadata]
+allow-direct-references = true
