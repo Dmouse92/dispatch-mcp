@@ -30,6 +30,21 @@ Each accepts a single `message: str` argument and dispatches it to the configure
 - `dispatch_health()` — probe the OmniRoute backend health endpoint. Requires `OMNIROUTE_URL` to be set.
 - `dispatch_liveness()` — returns server liveness status without contacting OmniRoute.
 
+### Health module (production)
+
+`dispatch_mcp.health` exposes three pure-Python functions intended for
+production probes and observability:
+
+| Function | Purpose | I/O |
+|---|---|---|
+| `liveness()` | Cheap process-liveness probe (kubelet `livenessProbe`). | None |
+| `readiness(*, check_omniroute=False, timeout=2.0)` | Readiness probe. Validates `OMNIROUTE_URL` config; opt-in upstream check via `check_omniroute=True`. | Optional HTTP `GET /health` |
+| `metrics()` | Prometheus text exposition placeholder with `dispatch_mcp_up`, `dispatch_mcp_uptime_seconds`, and dispatch counter gauges. | None |
+
+Wire them into FastMCP tools, an HTTP wrapper, or invoke them directly
+from tests. Default `readiness()` is config-only to avoid stampeding the
+backend.
+
 ## Configuration
 
 | Variable | Required | Default | Description |
