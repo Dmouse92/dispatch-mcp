@@ -97,8 +97,8 @@ def _make_dispatch(tier: str) -> Callable[[str], Awaitable[dict[str, object]]]:
             raise ValueError(
                 f"message exceeds maximum length of {MAX_MESSAGE_LENGTH} bytes"
             )
-        worker: Worker = _router.worker(tier)  # type: ignore[assignment]
-        return (await worker(message)).to_dict()  # type: ignore[arg-type]
+        worker = _router.worker(tier)
+        return (await worker(message)).to_dict()
 
     return dispatch
 

@@ -16,6 +16,7 @@ consumers see no regression.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from importlib import metadata as _metadata
 from typing import Any
 
@@ -119,9 +120,9 @@ class _TierWorker:
         """
         return self._adapter.dispatch(message, self._tier, payload)
 
-    def __call__(self, message: str) -> JobResult:
+    async def __call__(self, message: str) -> JobResult:
         """Typed dispatch — returns a :class:`JobResult`."""
-        return self._adapter.dispatch_message(tier=self._tier, message=message)
+        return await self._adapter.dispatch_message(tier=self._tier, message=message)
 
 
 class OmniHttpAdapter:
@@ -285,8 +286,6 @@ class OmniHttpAdapter:
         no-op for an already-closed client. Errors are swallowed so
         the MCP server's SIGTERM/SIGINT handlers can never raise.
         """
-        from contextlib import suppress
-
         with suppress(Exception):
             self._client.close()
 

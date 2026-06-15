@@ -282,21 +282,21 @@ class ProtocolError(ValueError):
 
 
 __all__ = [
-    "ClientInfo",
     "DEFAULT_NEGOTIATED_VERSION",
+    "PROTOCOL_DISCOVERY_DESCRIPTION",
+    "SUPPORTED_PROTOCOL_VERSIONS",
+    "ClientInfo",
     "DispatchRequest",
     "DispatchResponse",
     "InitializeRequest",
     "InitializeRequestParams",
     "InitializeResult",
-    "negotiate_version",
     "PingRequest",
     "PingResult",
-    "PROTOCOL_DISCOVERY_DESCRIPTION",
     "ProtocolError",
     "ProtocolInfo",
     "ProtocolVersion",
     "ServerCapabilities",
     "ServerInfo",
-    "SUPPORTED_PROTOCOL_VERSIONS",
+    "negotiate_version",
 ]

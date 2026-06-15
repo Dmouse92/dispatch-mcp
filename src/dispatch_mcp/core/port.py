@@ -40,7 +40,7 @@ class Worker(Protocol):
     ) -> dict[str, Any]:
         """Dispatch a message and return the backend response."""
 
-    def __call__(self, message: str) -> JobResult:
+    async def __call__(self, message: str) -> JobResult:
         """Dispatch ``message`` and return a typed :class:`JobResult`."""
 
 
@@ -65,14 +65,24 @@ class Router(Protocol):
 
     # ----- core dispatch surface (existing + new) ------------------------
 
-    def health(self) -> dict[str, Any]:
+    async def health(self) -> dict[str, Any]:
         """Return backend health information as a raw dict (legacy)."""
 
     def cancel(self, request_id: str) -> bool:
         """Cancel a previously created request."""
 
-    def worker(self, tier: str) -> Worker:
-        """Return a :class:`Worker` bound to ``tier``."""
+    def worker(self, tier: str) -> Any:
+        """Return a per-tier async callable bound to ``tier``.
+
+        The return type is intentionally broad (``Any``) so that
+        different router implementations (the ``TierWorker``
+        in :mod:`dispatch_mcp.core.cost_middleware`, the
+        ``_TierWorker`` in :mod:`dispatch_mcp.adapters.omni_http`,
+        and any test fakes) can satisfy the port without
+        inheriting from a common base class. The contract
+        is: ``await worker(message)`` resolves to a
+        :class:`JobResult`.
+        """
 
     async def dispatch_message(
         self,

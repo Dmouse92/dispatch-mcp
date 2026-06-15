@@ -23,9 +23,13 @@ breaking the upstream ``fastmcp`` integration.
 
 from __future__ import annotations
 
+import asyncio
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from pydantic import ValidationError
 
+from dispatch_mcp import server
 from dispatch_mcp.core.protocol import (
     DEFAULT_NEGOTIATED_VERSION,
     PROTOCOL_DISCOVERY_DESCRIPTION,
@@ -44,7 +48,7 @@ from dispatch_mcp.core.protocol import (
     ServerInfo,
     negotiate_version,
 )
-
+from dispatch_mcp.core.types import JobResult
 
 # --------------------------------------------------------------------- version
 
@@ -435,10 +439,6 @@ class TestBuildHandshake:
         )
 
     def test_build_handshake_with_known_version(self) -> None:
-        from unittest.mock import patch
-
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
         # ``patch("dispatch_mcp.server._router")`` swaps the module
         # reference for a MagicMock; assigning to ``protocol_info``
@@ -456,10 +456,6 @@ class TestBuildHandshake:
         assert "dispatch_protocol" in (result.instructions or "")
 
     def test_build_handshake_uses_default_for_missing_version(self) -> None:
-        from unittest.mock import patch
-
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.protocol_info = lambda: fake_info
@@ -467,10 +463,6 @@ class TestBuildHandshake:
         assert result.protocolVersion == DEFAULT_NEGOTIATED_VERSION
 
     def test_build_handshake_includes_client_info_when_provided(self) -> None:
-        from unittest.mock import patch
-
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.protocol_info = lambda: fake_info
@@ -507,11 +499,6 @@ class TestDispatchProtocolTool:
         )
 
     def test_dispatch_protocol_no_args(self) -> None:
-        import asyncio
-        from unittest.mock import patch
-
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.protocol_info = lambda: fake_info
@@ -530,11 +517,6 @@ class TestDispatchProtocolTool:
         assert result["requestedClientVersion"] is None
 
     def test_dispatch_protocol_with_negotiation(self) -> None:
-        import asyncio
-        from unittest.mock import patch
-
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.protocol_info = lambda: fake_info
@@ -548,11 +530,6 @@ class TestDispatchProtocolTool:
         assert result["clientInfo"] == {"name": "claude-code", "version": "1.0.0"}
 
     def test_dispatch_protocol_falls_back_for_unknown_version(self) -> None:
-        import asyncio
-        from unittest.mock import patch
-
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.protocol_info = lambda: fake_info
@@ -573,12 +550,6 @@ class TestDispatchPingTool:
     """
 
     def test_dispatch_ping_success(self) -> None:
-        import asyncio
-        from unittest.mock import AsyncMock, patch
-
-        from dispatch_mcp.core.types import JobResult
-        from dispatch_mcp import server
-
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.ping = AsyncMock(
                 return_value=JobResult(status="alive", message="dispatch-mcp", ok=True)
@@ -590,11 +561,6 @@ class TestDispatchPingTool:
         assert result["ok"] is True
 
     def test_dispatch_ping_unreachable(self) -> None:
-        import asyncio
-        from unittest.mock import AsyncMock, patch
-
-        from dispatch_mcp import server
-
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.ping = AsyncMock(side_effect=Exception("connection refused"))
             result = asyncio.run(server.dispatch_ping())
@@ -629,12 +595,6 @@ class TestHandshakeSequence:
 
     def test_full_handshake_sequence(self) -> None:
         """Step through discovery → initialize → ping → dispatch."""
-        import asyncio
-        from unittest.mock import AsyncMock, patch
-
-        from dispatch_mcp.core.types import JobResult
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
 
         with patch("dispatch_mcp.server._router") as mock_router:
@@ -678,10 +638,6 @@ class TestHandshakeSequence:
 
     def test_negotiation_falls_back_to_default(self) -> None:
         """An unknown client version is silently downgraded."""
-        from unittest.mock import patch
-
-        from dispatch_mcp import server
-
         fake_info = self._build_fake_info()
         with patch("dispatch_mcp.server._router") as mock_router:
             mock_router.protocol_info = lambda: fake_info

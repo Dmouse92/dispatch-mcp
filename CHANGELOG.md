@@ -7,6 +7,58 @@ All notable changes to `dispatch-mcp` are recorded here. Versions follow
 
 ### Added
 
+- **MCP protocol compliance (W2.1)** — full handshake, version
+  discovery, and typed message schemas:
+  - **`core/protocol.py`** — typed Pydantic v2 schemas for the
+    MCP-style handshake surface: `ProtocolInfo`, `ServerInfo`,
+    `ServerCapabilities`, `ClientInfo`, `InitializeRequest`,
+    `InitializeRequestParams`, `InitializeResult`, `PingRequest`,
+    `PingResult`, `DispatchRequest`, `DispatchResponse`,
+    `ProtocolError`. Version constants
+    `SUPPORTED_PROTOCOL_VERSIONS` and `DEFAULT_NEGOTIATED_VERSION`
+    (current: `2025-11-25`) plus the
+    `PROTOCOL_DISCOVERY_DESCRIPTION` for the discovery tool.
+    `negotiate_version(requested, supported=...)` performs the
+    spec-compliant version negotiation (exact match, no future
+    versions, fallback to the highest mutually-supported
+    version, default if `None`, raise `ProtocolError` on
+    incompatibility).
+  - **`dispatch_protocol`** MCP tool — returns the full
+    `ProtocolInfo` payload (server name, version, vendor,
+    supported versions, default version, capabilities, and
+    negotiated version). Accepts optional `requested_version`,
+    `client_name`, `client_version` to drive the negotiation and
+    echo back the client's self-identification.
+  - **`dispatch_ping`** MCP tool — upstream liveness probe that
+    returns `JobResult(status="alive"|"unreachable", ...)` and
+    never raises.
+  - **`build_handshake(negotiated_version, client=...)`**
+    helper — produces an `InitializeResult` ready for
+    handshake-step consumers.
+  - **`Router` / `Worker` protocols (`core/port.py`)** —
+    `@runtime_checkable` Protocols with documented legacy and
+    new method surfaces. `Router` declares `dispatch_message`,
+    `worker`, `ping`, `protocol_info`, `close`, `client`,
+    `health`, `cancel`. `Worker` declares a sync positional
+    `dispatch` and an async `__call__` returning `JobResult`.
+  - **`OmniHttpAdapter`** — extended to satisfy the new
+    `Router` protocol: `worker(tier)` factory, async
+    `dispatch_message(*, tier, message, payload=None)`,
+    `ping()` returning `JobResult`, `protocol_info()` returning
+    `ProtocolInfo`, and `close()`. The legacy positional
+    `dispatch` and the cost-aware middleware surface are
+    preserved.
+  - **Tests** — `tests/unit/test_core_protocol.py` with 52 tests
+    across 16 test classes covering: version constants,
+    `negotiate_version` (exact / fallback / unsupported /
+    `None`), every Pydantic schema (round-trip, defaults, model
+    dump, type validation, optional fields), `ProtocolError`
+    (string repr + serializable detail), `build_handshake` (with
+    / without `client`), the `dispatch_protocol` tool
+    (default negotiation, custom version, unknown client
+    version, full payload shape), the `dispatch_ping` tool
+    (alive / unreachable / never raises), and the full
+    handshake sequence (`discovery → handshake → ping → work`).
 - **Cost tracking system** — five new modules in `src/dispatch_mcp/core/`:
   - **`tiers.py`** — single source of truth for tier metadata and
     pricing (`TierPricing`, `TierRegistry`, `DEFAULT_REGISTRY`).
