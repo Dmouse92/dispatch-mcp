@@ -7,7 +7,61 @@ All notable changes to `dispatch-mcp` are recorded here. Versions follow
 
 ### Added
 
-- **T0 hygiene pass** (`chore/t0-python-hygiene-2026-06-08`):
+- **Cost tracking system** — five new modules in `src/dispatch_mcp/core/`:
+  - **`tiers.py`** — single source of truth for tier metadata and
+    pricing (`TierPricing`, `TierRegistry`, `DEFAULT_REGISTRY`).
+    Covers `worker`, `main`, `codeman`, `freetier`, `kimi`,
+    `kimi_thinking`, `minimax`, `opus`, `haiku`, `gemini`.
+  - **`cost.py`** — `CostCalculator` and `TokenEstimator` compute
+    USD cost from token usage; works with both real `usage` blocks
+    from OmniRoute responses and character-based estimates when
+    usage is absent. Includes `TokenUsage` and `CostEstimate` value
+    objects.
+  - **`budget.py`** — `BudgetTracker` enforces cumulative USD
+    spending caps (global and per-tier). The unpriced-tier floor
+    prevents unregistered tiers from bypassing the cap with
+    `cost_usd=0`. Raises typed `BudgetExceeded` with structured
+    `detail` payload.
+  - **`quota.py`** — `QuotaTracker` enforces rolling-window caps
+    on token count and request count (global and per-tier). The
+    sliding window is exact, supports an injected monotonic clock
+    for tests, and prunes events strictly older than
+    `now - window_seconds`. Raises typed `QuotaExceeded`.
+  - **`audit.py`** — `AuditLog` is the append-only trail of every
+    dispatch decision (`allowed`, `blocked`, with reason).
+    Supports filter, summary, JSONL persistence sink, and is
+    thread-safe.
+  - **`cost_middleware.py`** — `CostAwareRouter` composes the
+    calculator, budget, quota, and audit subsystems around the
+    base `OmniHttpAdapter`. Pre-dispatch gating via quota then
+    budget; post-dispatch accounting with budget, quota, and audit
+    recorded. Refused dispatches do not consume upstream capacity
+    and do not charge the budget. `TierWorker` is the per-tier
+    async callable returned by `router.worker(tier)`.
+- **Server wiring** — `server.py` constructs `CostAwareRouter`
+  wrapping `OmniHttpAdapter`. Set `DISPATCH_COST_TRACKING=disabled`
+  in the environment to bypass the cost layer (kill switch for
+  emergency debugging).
+- **Tests** — six new test modules in `tests/unit/` covering every
+  new subsystem: `test_core_tiers.py`, `test_core_cost.py`,
+  `test_core_budget.py`, `test_core_quota.py`, `test_core_audit.py`,
+  `test_core_cost_middleware.py`. 271 tests pass, 95.42%
+  coverage.
+
+### Changed
+
+- `JobResult` (`core/types.py`) — extended with `cost_usd`,
+  `input_tokens`, `output_tokens`, `model`, and `request_id` so
+  tool responses carry cost metadata without a separate payload.
+- `OmniHttpAdapter` (`adapters/omni_http.py`) — `dispatch_message`
+  (Router protocol), `ping`, and `protocol_info` are now part of
+  the adapter surface; `_sanitize_response` defensively coerces
+  upstream response dicts into `JobResult`.
+- `Router` protocol (`core/port.py`) — `dispatch_message` is the
+  primary entrypoint; the port advertises `client`, `health`,
+  `cancel`, `worker`, `ping`, `protocol_info`, and `close` to
+  match the cost-aware middleware surface.
+- T0 hygiene pass (`chore/t0-python-hygiene-2026-06-08`):
   - **Tooling** — extended `[tool.ruff]` configuration:
     - `line-length` raised from 88 to 100.
     - Lint rule set expanded to `["E", "F", "W", "I", "N", "UP", "B",
