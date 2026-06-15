@@ -19,6 +19,7 @@ dependencies = [
   "fastmcp>=3.2.4,<4.0.0",
   "httpx>=0.27.0,<0.29.0",
   "phenotype-py-utils @ git+https://github.com/KooshaPari/phenotype-py-utils.git@v0.1.0",
+  "anyio>=4.0,<5.0",
 ]
 
 [project.optional-dependencies]
@@ -29,6 +30,9 @@ dev = [
   "pyright>=1.1.390",
   "pytest>=8.0,<9.0",
   "pytest-asyncio>=0.23,<1.0",
+]
+llama = [
+  "llama-cpp-python>=0.3.0,<1.0",
 ]
 
 [project.scripts]
@@ -64,10 +68,6 @@ select = [
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests intentionally use inline imports for late-binding against `patch`
-# (e.g. `from dispatch_mcp.server import dispatch_custom` inside a `with
-# patch("dispatch_mcp.server._client"):` block) so the lookup happens
-# after the mock is installed. The standard pytest pattern.
 "tests/**" = ["PLC0415"]
 
 [tool.pytest.ini_options]

@@ -9,7 +9,7 @@ from fastmcp import FastMCP
 
 from dispatch_mcp.adapters.omni_http import OmniHttpAdapter
 from dispatch_mcp.core.cost_middleware import CostAwareRouter, CostMiddlewareConfig
-from dispatch_mcp.core.port import Router, Worker
+from dispatch_mcp.core.port import Router
 from dispatch_mcp.core.protocol import (
     DEFAULT_NEGOTIATED_VERSION,
     PROTOCOL_DISCOVERY_DESCRIPTION,
@@ -22,6 +22,7 @@ from dispatch_mcp.core.protocol import (
     negotiate_version,
 )
 from dispatch_mcp.core.types import JobResult
+from dispatch_mcp.providers import LlamaCppProvider, Message
 
 mcp = FastMCP("dispatch-mcp")
 _logger = logging.getLogger("dispatch_mcp")
@@ -103,6 +104,17 @@ def _make_dispatch(tier: str) -> Callable[[str], Awaitable[dict[str, object]]]:
     return dispatch
 
 
+# Lazy-initialized local provider for dispatch_local_* tools
+_local_provider: LlamaCppProvider | None = None
+
+
+def _get_local_provider() -> LlamaCppProvider:
+    global _local_provider
+    if _local_provider is None:
+        _local_provider = LlamaCppProvider()
+    return _local_provider
+
+
 dispatch_worker = _make_dispatch("worker")
 dispatch_main = _make_dispatch("main")
 dispatch_codeman = _make_dispatch("codeman")
@@ -113,6 +125,71 @@ dispatch_minimax = _make_dispatch("minimax")
 dispatch_opus = _make_dispatch("opus")
 dispatch_haiku = _make_dispatch("haiku")
 dispatch_gemini = _make_dispatch("gemini")
+
+
+@mcp.tool()
+async def dispatch_local_complete(
+    message: str,
+    system_prompt: str = "",
+    max_tokens: int = 4096,
+    temperature: float = 0.2,
+) -> dict[str, object]:
+    """Complete a message using the local LlamaCpp provider.
+
+    Requires either LLAMA_CPP_SERVER_URL or LLAMA_CPP_MODEL_PATH to be set.
+    Returns a JobResult-like dict with the completion text.
+    """
+    if len(message.encode()) > MAX_MESSAGE_LENGTH:
+        raise ValueError(
+            f"message exceeds maximum length of {MAX_MESSAGE_LENGTH} bytes"
+        )
+    provider = _get_local_provider()
+    messages: list[Message] = []
+    if system_prompt:
+        messages.append(Message(role="system", content=system_prompt))
+    messages.append(Message(role="user", content=message))
+    try:
+        completion = await provider.complete(
+            messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        return {
+            "ok": True,
+            "status": "ok",
+            "text": completion.text,
+            "model": completion.model,
+            "provider": completion.provider,
+            "input_tokens": completion.input_tokens,
+            "output_tokens": completion.output_tokens,
+            "finish_reason": completion.finish_reason,
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "status": "error",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+@mcp.tool()
+async def dispatch_local_health() -> dict[str, object]:
+    """Check the local LlamaCpp provider health status."""
+    return await _get_local_provider().health()
+
+
+@mcp.tool()
+async def dispatch_local_info() -> dict[str, object]:
+    """Return information about the local provider configuration."""
+    provider = _get_local_provider()
+    return {
+        "provider": provider.name,
+        "mode": "server" if provider._is_server_mode() else "direct",
+        "server_url": provider._server_url or None,
+        "model_path": provider._model_path or None,
+        "n_ctx": provider._n_ctx,
+        "n_gpu_layers": provider._n_gpu_layers,
+    }
 
 
 @mcp.tool()
@@ -278,5 +355,8 @@ __all__ = [
     "dispatch_opus",
     "dispatch_ping",
     "dispatch_protocol",
+    "dispatch_local_complete",
+    "dispatch_local_health",
+    "dispatch_local_info",
     "dispatch_worker",
 ]
